@@ -1,21 +1,30 @@
 package dev.stevanmosquetti.openplaud.client
 
 import jakarta.servlet.http.HttpServletRequest
+import kotlinx.coroutines.reactor.awaitSingle
+import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
-import org.springframework.web.client.RestClient
-import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
+import org.springframework.web.reactive.function.client.ClientResponse
+import org.springframework.web.reactive.function.client.WebClient
+import reactor.core.publisher.Mono
 import tools.jackson.databind.ObjectMapper
 import kotlin.io.encoding.Base64
 
 /**
- * Thin client over ejabberd's mod_http_api (POST /api/<command>, Basic auth, flat JSON body).
+ * Thin client over ejabberd's mod_http_api (POST /api/<command>, Basic auth, flat JSON
+ * body).
+ *
+ * The I/O functions are `suspend`: the outgoing calls are non-blocking `WebClient`
+ * requests, so the caller can interleave several of them (e.g. fan out per-operator room
+ * operations) without occupying a thread per request.
  *
  * `set_room_affiliation` / `get_room_affiliation` fail with "Room doesn't exists"
  * when the room does not exist on the server — e.g. a non-persistent room that has
@@ -33,8 +42,8 @@ class EjabberdClient(
 
     private val authorization: String
         get() = "Basic ${java.util.Base64.getEncoder().encodeToString("$adminUsername:$adminPassword".toByteArray())}"
-    
-    private val restClient: RestClient = RestClient.builder()
+
+    private val webClient: WebClient = WebClient.builder()
         .baseUrl(baseUrl)
         .build()
 
@@ -52,7 +61,7 @@ class EjabberdClient(
     /**
      * Registers a new XMPP user (mod_http_api `register`).
      */
-    fun registerUser(user: String, userPassword: String) {
+    suspend fun registerUser(user: String, userPassword: String) {
         log.debug("Registering XMPP user '{}'", user)
         postForStatus(
             "register",
@@ -64,7 +73,7 @@ class EjabberdClient(
      * Unregisters a user from the server (mod_http_api `unregister`). Used to compensate
      * a registration whose database row could not be persisted.
      */
-    fun unregisterUser(user: String) {
+    suspend fun unregisterUser(user: String) {
         log.debug("Unregistering XMPP user '{}'", user)
         postForStatus(
             "unregister",
@@ -76,7 +85,7 @@ class EjabberdClient(
      * Creates a non-persistent, members-only MUC room (mod_http_api
      * `create_room_with_opts`).
      */
-    fun createRoom(room: String, title: String, service: String) {
+    suspend fun createRoom(room: String, title: String, service: String) {
         log.debug("Creating MUC room '{}' on service '{}'", room, service)
         postForStatus(
             "create_room_with_opts",
@@ -97,7 +106,7 @@ class EjabberdClient(
      * Creates a persistent, members-only MUC room (mod_http_api
      * `create_room_with_opts`).
      */
-    fun createPersistentRoom(room: String, title: String, service: String) {
+    suspend fun createPersistentRoom(room: String, title: String, service: String) {
         log.debug("Creating persistent MUC room '{}' on service '{}'", room, service)
         postForStatus(
             "create_room_with_opts",
@@ -120,7 +129,7 @@ class EjabberdClient(
      * or temp room, and to compensate a room creation whose database row could not
      * be persisted.
      */
-    fun destroyRoom(room: String, service: String) {
+    suspend fun destroyRoom(room: String, service: String) {
         log.debug("Destroying MUC room '{}' on service '{}'", room, service)
         postForStatus(
             "destroy_room",
@@ -132,7 +141,7 @@ class EjabberdClient(
      * Sets the MUC affiliation of `user` in `room` (mod_http_api
      * `set_room_affiliation`).
      */
-    fun setRoomAffiliation(room: String, service: String, user: String, affiliation: String = "member") {
+    suspend fun setRoomAffiliation(room: String, service: String, user: String, affiliation: String = "member") {
         log.debug("Setting affiliation '{}' for user '{}' in room '{}' on service '{}'", affiliation, user, room, service)
         postForStatus(
             "set_room_affiliation",
@@ -150,7 +159,7 @@ class EjabberdClient(
      * Returns the MUC affiliation of `jid` in `room` (mod_http_api
      * `get_room_affiliation`).
      */
-    fun getRoomAffiliation(room: String, service: String, jid: String): String {
+    suspend fun getRoomAffiliation(room: String, service: String, jid: String): String {
         log.debug("Getting affiliation for jid '{}' in room '{}' on service '{}'", jid, room, service)
         return postForString(
             "get_room_affiliation",
@@ -161,7 +170,7 @@ class EjabberdClient(
     /**
      * Subscribe `user` to `room` (mod_http_api `subscribe_room`).
      */
-    fun setRoomSubscription(room: String, service: String, user: String, name: String) {
+    suspend fun setRoomSubscription(room: String, service: String, user: String, name: String) {
         log.debug("Subscribing user '{}' in room '{}' on service '{}'", user, room, service)
         val nodes = arrayOf("urn:xmpp:mucsub:nodes:messages")
         postForStatus(
@@ -175,22 +184,21 @@ class EjabberdClient(
                 "nodes" to nodes
             )
         )
-
     }
-    
+
     /**
      * Verifies the caller's operator credentials via `check_password` and returns
      * the raw ejabberd response.
      */
-    fun checkOperatorAccess() {
+    suspend fun checkOperatorAccess() {
         checkPassword(extractCredentialsFromHeader())
     }
-    
+
     /**
      * Verifies the caller is the configured admin account and its credentials pass
      * `check_password`; throws a 401 EjabberdException otherwise.
      */
-    fun checkAdminAccess() {
+    suspend fun checkAdminAccess() {
         val credentials = extractCredentialsFromHeader()
         if (credentials["user"] != adminUsername) {
             throw EjabberdException("Authentication failure", HttpStatusCode.valueOf(401), "Unauthorized")
@@ -198,7 +206,7 @@ class EjabberdClient(
         checkPassword(credentials)
     }
 
-    private fun checkPassword(credentials: Map<String, String>) {
+    private suspend fun checkPassword(credentials: Map<String, String>) {
         val response = postForString(
             "check_password",
             mapOf(
@@ -215,7 +223,7 @@ class EjabberdClient(
             )
         }
     }
-    
+
     /**
      * Decodes the Basic `Authorization` header into a user/password pair; throws a
      * 401 EjabberdException when the header is missing.
@@ -237,34 +245,39 @@ class EjabberdClient(
      * Posts a command to mod_http_api and throws EjabberdException on a non-2xx
      * response.
      */
-    private fun postForStatus(command: String, body: Any) {
-        restClient.post()
+    private suspend fun postForStatus(command: String, body: Any) {
+        webClient.post()
             .uri("/$command")
             .contentType(MediaType.APPLICATION_JSON)
             .header(HttpHeaders.AUTHORIZATION, authorization)
-            .body(objectToJsonString(body))
-            .exchange { _, response ->
-                if (!response.statusCode.is2xxSuccessful()) {
-                    throw errorFromResponse(command, response)
+            .bodyValue(objectToJsonString(body))
+            .exchangeToMono { response ->
+                if (response.statusCode().is2xxSuccessful()) {
+                    Mono.empty()
+                } else {
+                    errorMono(command, response)
                 }
             }
+            .awaitSingleOrNull()
     }
 
     /**
      * Posts a command to mod_http_api and returns the response body as a string.
      */
-    private fun postForString(command: String, body: Any): String {
-        return restClient.post()
+    private suspend fun postForString(command: String, body: Any): String {
+        return webClient.post()
             .uri("/$command")
             .contentType(MediaType.APPLICATION_JSON)
             .header(HttpHeaders.AUTHORIZATION, authorization)
-            .body(objectToJsonString(body))
-            .exchange { _, response ->
-                if (!response.statusCode.is2xxSuccessful()) {
-                    throw errorFromResponse(command, response)
+            .bodyValue(objectToJsonString(body))
+            .exchangeToMono { response ->
+                if (response.statusCode().is2xxSuccessful()) {
+                    response.bodyToMono(String::class.java).defaultIfEmpty("")
+                } else {
+                    errorMono(command, response)
                 }
-                response.bodyTo<String>(String::class.java) ?: ""
             }
+            .awaitSingle()
     }
 
     /**
@@ -276,19 +289,29 @@ class EjabberdClient(
     }
 
     /**
-     * Builds an EjabberdException from a failed ejabberd response.
+     * Builds a failing Mono carrying an EjabberdException from a failed ejabberd
+     * response. A non-JSON (or missing) error body degrades to "Unknown ejabberd
+     * error".
      */
-    private fun errorFromResponse(command: String, response: ConvertibleClientHttpResponse): EjabberdException {
-        val errorBody: Map<*, *>? = try {
-            response.bodyTo(Map::class.java)
-        } catch (e: Exception) {
-            null
-        }
-        val message = (errorBody?.get("message") as? String) ?: "Unknown ejabberd error"
-        log.warn(
-            "ejabberd mod_http_api command '{}' failed: HTTP {} ({}): {}",
-            command, response.statusCode, response.statusText, message,
-        )
-        return EjabberdException(message, response.statusCode, response.statusText)
+    private fun errorMono(command: String, response: ClientResponse): Mono<Nothing> {
+        val status = response.statusCode()
+        return response.bodyToMono(Map::class.java)
+            .onErrorResume { Mono.just(emptyMap<String, Any>()) }
+            .defaultIfEmpty(emptyMap<String, Any>())
+            .flatMap { errorBody ->
+                val message = (errorBody["message"] as? String) ?: "Unknown ejabberd error"
+                log.warn(
+                    "ejabberd mod_http_api command '{}' failed: HTTP {} ({}): {}",
+                    command, status, statusText(status), message,
+                )
+                Mono.error(EjabberdException(message, status, statusText(status)))
+            }
     }
+
+    /**
+     * The reason phrase for a status code ("Unauthorized" for 401), falling back to the
+     * enum name for non-standard codes.
+     */
+    private fun statusText(status: HttpStatusCode): String =
+        runCatching { HttpStatus.valueOf(status.value()).reasonPhrase }.getOrDefault(status.name())
 }
