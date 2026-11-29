@@ -6,6 +6,7 @@ import dev.stevanmosquetti.openplaud.repository.GroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorGroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorRepository
 import org.junit.jupiter.api.AfterEach
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -99,13 +100,13 @@ class AdminApiIntegrationTest @Autowired constructor(
         assertTrue(operatorGroupRepository.existsByOperatorIdAndGroupId(operatorId!!, groupId!!))
 
         // 4. Membership is visible on the XMPP server
-        assertEquals("admin", ejabberd.getRoomAffiliation(room!!, service!!, "$xmppUser@${ejabberd.host}"))
+        assertEquals("admin", runBlocking { ejabberd.getRoomAffiliation(room!!, service!!, "$xmppUser@${ejabberd.host}") })
 
         // 5. Remove operator from group: affiliation cleared + row deleted
         val (removeStatus, _) = send(HttpMethod.DELETE, "/api/v1/groups/$groupId/operators/$operatorId")
         assertEquals(204, removeStatus)
         assertTrue(!operatorGroupRepository.existsByOperatorIdAndGroupId(operatorId!!, groupId!!))
-        assertEquals("none", ejabberd.getRoomAffiliation(room!!, service!!, "$xmppUser@${ejabberd.host}"))
+        assertEquals("none", runBlocking { ejabberd.getRoomAffiliation(room!!, service!!, "$xmppUser@${ejabberd.host}") })
     }
 
     @AfterEach
@@ -130,14 +131,14 @@ class AdminApiIntegrationTest @Autowired constructor(
         }
         xmppUser?.let {
             try {
-                ejabberd.unregisterUser(it)
+                runBlocking { ejabberd.unregisterUser(it) }
             } catch (e: Exception) {
                 log.warn("Cleanup: could not unregister XMPP user $it", e)
             }
         }
         room?.let {
             try {
-                ejabberd.destroyRoom(it, service!!)
+                runBlocking { ejabberd.destroyRoom(it, service!!) }
             } catch (e: Exception) {
                 log.warn("Cleanup: could not destroy MUC room $it", e)
             }

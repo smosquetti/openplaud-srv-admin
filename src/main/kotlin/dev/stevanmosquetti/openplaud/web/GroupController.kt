@@ -5,6 +5,7 @@ import dev.stevanmosquetti.openplaud.dto.GroupResponse
 import dev.stevanmosquetti.openplaud.dto.OperatorResponse
 import dev.stevanmosquetti.openplaud.service.GroupService
 import jakarta.validation.Valid
+import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -32,7 +33,7 @@ class GroupController(
 
     @GetMapping("/groups/{groupId}/operators")
     fun getListOfOperatorsForTheGroup(@PathVariable groupId: UUID): ResponseEntity<List<OperatorResponse>> {
-        return ResponseEntity.status(HttpStatus.OK).body(groupService.getListOfOperatorsForTheGroup(groupId))
+        return ResponseEntity.status(HttpStatus.OK).body(runBlocking { groupService.getListOfOperatorsForTheGroup(groupId) })
     }
 
     /**
@@ -52,7 +53,7 @@ class GroupController(
         @PathVariable groupId: UUID,
         @PathVariable operatorId: UUID,
     ): ResponseEntity<Unit> {
-        groupService.addOperatorToGroup(groupId, operatorId)
+        runBlocking { groupService.addOperatorToGroup(groupId, operatorId) }
         return ResponseEntity.status(HttpStatus.CREATED).build()
     }
 
@@ -65,7 +66,7 @@ class GroupController(
         @PathVariable groupId: UUID,
         @PathVariable operatorId: UUID,
     ): ResponseEntity<Unit> {
-        groupService.removeOperatorFromGroup(groupId, operatorId)
+        runBlocking { groupService.removeOperatorFromGroup(groupId, operatorId) }
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build()
     }
 

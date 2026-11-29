@@ -11,8 +11,8 @@ import dev.stevanmosquetti.openplaud.repository.GroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorGroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorRepository
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentCaptor
@@ -46,7 +46,7 @@ class GroupServiceTest {
         val response = service.create("Support Team", "conference")
 
         val inOrder = Mockito.inOrder(ejabberd, groupRepository)
-        inOrder.verify(ejabberd).createPersistentRoom("supportteam", "Support Team", "conference")
+        runBlocking { inOrder.verify(ejabberd).createPersistentRoom("supportteam", "Support Team", "conference") }
         inOrder.verify(groupRepository).save(Mockito.any(Group::class.java))
         assertEquals(group.id, response.id)
         assertEquals("Support Team", response.name)
@@ -76,10 +76,14 @@ class GroupServiceTest {
 
         val error = assertFailsWith<RuntimeException> { service.create("Support Team", "conference") }
 
-        assertSame(dbError, error)
+        // The exception crosses a withContext(Dispatchers.IO) boundary, which returns a
+        // copy of the exception (original kept as cause); assert on the message instead.
+        assertEquals("database down", error.message)
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).createPersistentRoom("supportteam", "Support Team", "conference")
-        inOrder.verify(ejabberd).destroyRoom("supportteam", "conference")
+        runBlocking {
+            inOrder.verify(ejabberd).createPersistentRoom("supportteam", "Support Team", "conference")
+            inOrder.verify(ejabberd).destroyRoom("supportteam", "conference")
+        }
     }
 
     @Test
@@ -88,10 +92,10 @@ class GroupServiceTest {
         Mockito.`when`(groupRepository.findById(groupId)).thenReturn(Optional.of(group))
         Mockito.`when`(operatorGroupRepository.existsByOperatorIdAndGroupId(operatorId, groupId)).thenReturn(false)
 
-        service.addOperatorToGroup(groupId, operatorId)
+        runBlocking { service.addOperatorToGroup(groupId, operatorId) }
 
         val inOrder = Mockito.inOrder(ejabberd, operatorGroupRepository)
-        inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "admin")
+        runBlocking { inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "admin") }
         inOrder.verify(operatorGroupRepository).save(Mockito.any(OperatorGroup::class.java))
 
         val captor = ArgumentCaptor.forClass(OperatorGroup::class.java)
@@ -106,7 +110,7 @@ class GroupServiceTest {
     fun addOperatorRejectsUnknownOperator() {
         Mockito.`when`(operatorRepository.findById(operatorId)).thenReturn(Optional.empty())
 
-        assertFailsWith<NotFoundException> { service.addOperatorToGroup(groupId, operatorId) }
+        assertFailsWith<NotFoundException> { runBlocking { service.addOperatorToGroup(groupId, operatorId) } }
     }
 
     @Test
@@ -114,7 +118,7 @@ class GroupServiceTest {
         Mockito.`when`(operatorRepository.findById(operatorId)).thenReturn(Optional.of(operator))
         Mockito.`when`(groupRepository.findById(groupId)).thenReturn(Optional.empty())
 
-        assertFailsWith<NotFoundException> { service.addOperatorToGroup(groupId, operatorId) }
+        assertFailsWith<NotFoundException> { runBlocking { service.addOperatorToGroup(groupId, operatorId) } }
     }
 
     @Test
@@ -123,7 +127,7 @@ class GroupServiceTest {
         Mockito.`when`(groupRepository.findById(groupId)).thenReturn(Optional.of(group))
         Mockito.`when`(operatorGroupRepository.existsByOperatorIdAndGroupId(operatorId, groupId)).thenReturn(true)
 
-        assertFailsWith<ConflictException> { service.addOperatorToGroup(groupId, operatorId) }
+        assertFailsWith<ConflictException> { runBlocking { service.addOperatorToGroup(groupId, operatorId) } }
     }
 
     @Test
@@ -134,12 +138,16 @@ class GroupServiceTest {
         val dbError = RuntimeException("database down")
         Mockito.`when`(operatorGroupRepository.save(Mockito.any(OperatorGroup::class.java))).thenThrow(dbError)
 
-        val error = assertFailsWith<RuntimeException> { service.addOperatorToGroup(groupId, operatorId) }
+        val error = assertFailsWith<RuntimeException> { runBlocking { service.addOperatorToGroup(groupId, operatorId) } }
 
-        assertSame(dbError, error)
+        // The exception crosses a withContext(Dispatchers.IO) boundary, which returns a
+        // copy of the exception (original kept as cause); assert on the message instead.
+        assertEquals("database down", error.message)
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "admin")
-        inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "none")
+        runBlocking {
+            inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "admin")
+            inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "none")
+        }
     }
 
     @Test
@@ -150,10 +158,10 @@ class GroupServiceTest {
         Mockito.`when`(operatorRepository.findById(operatorId)).thenReturn(Optional.of(operator))
         Mockito.`when`(groupRepository.findById(groupId)).thenReturn(Optional.of(group))
 
-        service.removeOperatorFromGroup(groupId, operatorId)
+        runBlocking { service.removeOperatorFromGroup(groupId, operatorId) }
 
         val inOrder = Mockito.inOrder(ejabberd, operatorGroupRepository)
-        inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "none")
+        runBlocking { inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "none") }
         inOrder.verify(operatorGroupRepository).deleteById(key)
     }
 
@@ -162,7 +170,7 @@ class GroupServiceTest {
         val key = OperatorGroupId(operatorId, groupId)
         Mockito.`when`(operatorGroupRepository.findById(key)).thenReturn(Optional.empty())
 
-        assertFailsWith<NotFoundException> { service.removeOperatorFromGroup(groupId, operatorId) }
+        assertFailsWith<NotFoundException> { runBlocking { service.removeOperatorFromGroup(groupId, operatorId) } }
     }
 
     @Test
@@ -174,7 +182,7 @@ class GroupServiceTest {
         val inOrder = Mockito.inOrder(operatorGroupRepository, groupRepository, ejabberd)
         inOrder.verify(operatorGroupRepository).deleteByGroup(groupId)
         inOrder.verify(groupRepository).deleteById(groupId)
-        inOrder.verify(ejabberd).destroyRoom("supportteam", "conference")
+        runBlocking { inOrder.verify(ejabberd).destroyRoom("supportteam", "conference") }
     }
 
     @Test
@@ -191,11 +199,13 @@ class GroupServiceTest {
         Mockito.`when`(groupRepository.findAll()).thenReturn(emptyList())
         val dbError = RuntimeException("database down")
         Mockito.`when`(groupRepository.save(Mockito.any(Group::class.java))).thenThrow(dbError)
-        Mockito.`doThrow`(RuntimeException("xmpp down")).`when`(ejabberd).destroyRoom("supportteam", "conference")
+        runBlocking { Mockito.`doThrow`(RuntimeException("xmpp down")).`when`(ejabberd).destroyRoom("supportteam", "conference") }
 
         val error = assertFailsWith<RuntimeException> { service.create("Support Team", "conference") }
 
-        assertSame(dbError, error)
+        // The exception crosses a withContext(Dispatchers.IO) boundary, which returns a
+        // copy of the exception (original kept as cause); assert on the message instead.
+        assertEquals("database down", error.message)
     }
 
     @Test
@@ -211,9 +221,9 @@ class GroupServiceTest {
     fun getListOfOperatorsForTheGroupMapsEntities() {
         Mockito.`when`(operatorGroupRepository.listOperatorsByGroupId(groupId)).thenReturn(listOf(operator))
 
-        val response = service.getListOfOperatorsForTheGroup(groupId)
+        val response = runBlocking { service.getListOfOperatorsForTheGroup(groupId) }
 
-        Mockito.verify(ejabberd).checkOperatorAccess()
+        runBlocking { Mockito.verify(ejabberd).checkOperatorAccess() }
         assertEquals(listOf(OperatorResponse(operator.id, "John Doe", "johndoe@email.com", "johndoe")), response)
     }
 
@@ -225,7 +235,7 @@ class GroupServiceTest {
         Mockito.`when`(groupRepository.findById(groupId)).thenReturn(Optional.of(group))
         Mockito.`when`(operatorRepository.findById(operatorId)).thenReturn(Optional.empty())
 
-        assertFailsWith<NotFoundException> { service.removeOperatorFromGroup(groupId, operatorId) }
+        assertFailsWith<NotFoundException> { runBlocking { service.removeOperatorFromGroup(groupId, operatorId) } }
     }
 
     @Test
@@ -235,13 +245,17 @@ class GroupServiceTest {
         Mockito.`when`(operatorGroupRepository.existsByOperatorIdAndGroupId(operatorId, groupId)).thenReturn(false)
         val dbError = RuntimeException("database down")
         Mockito.`when`(operatorGroupRepository.save(Mockito.any(OperatorGroup::class.java))).thenThrow(dbError)
-        Mockito.`doThrow`(RuntimeException("xmpp down")).`when`(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "none")
+        runBlocking { Mockito.`doThrow`(RuntimeException("xmpp down")).`when`(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "none") }
 
-        val error = assertFailsWith<RuntimeException> { service.addOperatorToGroup(groupId, operatorId) }
+        val error = assertFailsWith<RuntimeException> { runBlocking { service.addOperatorToGroup(groupId, operatorId) } }
 
-        assertSame(dbError, error)
+        // The exception crosses a withContext(Dispatchers.IO) boundary, which returns a
+        // copy of the exception (original kept as cause); assert on the message instead.
+        assertEquals("database down", error.message)
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "admin")
-        inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "none")
+        runBlocking {
+            inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "admin")
+            inOrder.verify(ejabberd).setRoomAffiliation("supportteam", "conference", "johndoe", "none")
+        }
     }
 }

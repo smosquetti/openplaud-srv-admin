@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
+import org.springframework.http.client.reactive.JdkClientHttpConnector
 import org.springframework.stereotype.Component
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
@@ -44,6 +45,7 @@ class EjabberdClient(
         get() = "Basic ${java.util.Base64.getEncoder().encodeToString("$adminUsername:$adminPassword".toByteArray())}"
 
     private val webClient: WebClient = WebClient.builder()
+        .clientConnector(JdkClientHttpConnector())
         .baseUrl(baseUrl)
         .build()
 
@@ -313,5 +315,5 @@ class EjabberdClient(
      * enum name for non-standard codes.
      */
     private fun statusText(status: HttpStatusCode): String =
-        runCatching { HttpStatus.valueOf(status.value()).reasonPhrase }.getOrDefault(status.name())
+        runCatching { HttpStatus.valueOf(status.value()).reasonPhrase }.getOrDefault(HttpStatus.valueOf(status.value()).name)
 }

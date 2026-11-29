@@ -14,7 +14,7 @@ class CustomerService(
 
     private val log = LoggerFactory.getLogger(CustomerService::class.java)
 
-    fun register(user: UUID, name: String, password: String?): CustomerResponse {
+    suspend fun register(user: UUID, name: String, password: String?): CustomerResponse {
         val actualPassword = password ?: generatePassword()
         ejabberd.registerUser(user.toString(), actualPassword)
         log.info("Registered customer '$name' as XMPP user '$user'")
@@ -23,10 +23,9 @@ class CustomerService(
             name = name,
             password = actualPassword,
         )
-
     }
 
-    fun removeCustomer(id: UUID) {
+    suspend fun removeCustomer(id: UUID) {
         ejabberd.unregisterUser(id.toString())
         log.info("Removed customer and unregistered XMPP user '${id}'")
     }

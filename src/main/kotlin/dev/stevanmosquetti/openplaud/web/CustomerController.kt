@@ -4,6 +4,7 @@ import dev.stevanmosquetti.openplaud.dto.CreateCustomerRequest
 import dev.stevanmosquetti.openplaud.dto.CustomerResponse
 import dev.stevanmosquetti.openplaud.service.CustomerService
 import jakarta.validation.Valid
+import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -21,12 +22,14 @@ class CustomerController(
 ) {
 
     @PostMapping("/customers")
-    fun createCustomer(@Valid @RequestBody request: CreateCustomerRequest): ResponseEntity<CustomerResponse>  =
-        ResponseEntity.status(HttpStatus.CREATED).body(customerService.register(request.user, request.name, request.password))
+    fun createCustomer(@Valid @RequestBody request: CreateCustomerRequest): ResponseEntity<CustomerResponse> =
+        ResponseEntity.status(HttpStatus.CREATED).body(runBlocking {
+            customerService.register(request.user, request.name, request.password)
+        })
 
     @DeleteMapping("/customers/{customerId}")
     fun deleteOperator(@PathVariable customerId: UUID): ResponseEntity<Unit> {
-        customerService.removeCustomer(customerId)
+        runBlocking { customerService.removeCustomer(customerId) }
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build()
     }
 }

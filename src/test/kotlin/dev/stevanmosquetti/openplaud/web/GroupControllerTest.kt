@@ -4,6 +4,7 @@ import dev.stevanmosquetti.openplaud.dto.CreateGroupRequest
 import dev.stevanmosquetti.openplaud.dto.GroupResponse
 import dev.stevanmosquetti.openplaud.dto.OperatorResponse
 import dev.stevanmosquetti.openplaud.service.GroupService
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -40,7 +41,7 @@ class GroupControllerTest {
         val result = controller.addOperatorToGroup(groupId, operatorId)
 
         assertEquals(HttpStatus.CREATED, result.statusCode)
-        Mockito.verify(groupService).addOperatorToGroup(groupId, operatorId)
+        runBlocking { Mockito.verify(groupService).addOperatorToGroup(groupId, operatorId) }
     }
 
     @Test
@@ -51,7 +52,7 @@ class GroupControllerTest {
         val result = controller.removeOperatorFromGroup(groupId, operatorId)
 
         assertEquals(HttpStatus.NO_CONTENT, result.statusCode)
-        Mockito.verify(groupService).removeOperatorFromGroup(groupId, operatorId)
+        runBlocking { Mockito.verify(groupService).removeOperatorFromGroup(groupId, operatorId) }
     }
 
     @Test
@@ -89,7 +90,7 @@ class GroupControllerTest {
             email = "johndoe@email.com",
             xmppUser = "johndoe",
         )
-        Mockito.`when`(groupService.getListOfOperatorsForTheGroup(groupId)).thenReturn(listOf(response))
+        runBlocking { Mockito.`when`(groupService.getListOfOperatorsForTheGroup(groupId)).thenReturn(listOf(response)) }
 
         val result = controller.getListOfOperatorsForTheGroup(groupId)
 

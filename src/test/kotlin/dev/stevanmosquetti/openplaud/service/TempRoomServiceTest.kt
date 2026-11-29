@@ -6,6 +6,7 @@ import dev.stevanmosquetti.openplaud.entity.Operator
 import dev.stevanmosquetti.openplaud.repository.OperatorGroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorRepository
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -40,13 +41,15 @@ class TempRoomServiceTest {
         Mockito.`when`(operatorRepository.findById(otherOperatorA.id)).thenReturn(Optional.of(otherOperatorA))
         Mockito.`when`(operatorRepository.findById(otherOperatorB.id)).thenReturn(Optional.of(otherOperatorB))
 
-        val response = service.create(userId,"John Doe", groupId, "conference")
+        val response = runBlocking { service.create(userId, "John Doe", groupId, "conference") }
 
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).createRoom(room, "John Doe", "conference")
-        inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", userId.toString(), "member")
-        inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", otherOperatorA.username, "admin")
-        inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", otherOperatorB.username, "admin")
+        runBlocking {
+            inOrder.verify(ejabberd).createRoom(room, "John Doe", "conference")
+            inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", userId.toString(), "member")
+            inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", otherOperatorA.username, "admin")
+            inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", otherOperatorB.username, "admin")
+        }
         assertEquals(CreateTempRoomResponse(room, "conference"), response)
         assertEquals(room, response.room)
         assertEquals("conference", response.service)
@@ -56,11 +59,13 @@ class TempRoomServiceTest {
     fun createFallsBackToDefaultMucServiceWhenServiceIsNull() {
         Mockito.`when`(operatorGroupRepository.listOperatorsByGroupId(groupId)).thenReturn(emptyList())
 
-        val response = service.create(userId, "John Doe", groupId, null)
+        val response = runBlocking { service.create(userId, "John Doe", groupId, null) }
 
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).createRoom(room, "John Doe", "conference")
-        inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", userId.toString(), "member")
+        runBlocking {
+            inOrder.verify(ejabberd).createRoom(room, "John Doe", "conference")
+            inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", userId.toString(), "member")
+        }
         assertEquals(CreateTempRoomResponse(room, "conference"), response)
     }
 
@@ -71,11 +76,13 @@ class TempRoomServiceTest {
         Mockito.`when`(operatorRepository.getUsernameById(otherOperatorA.id)).thenReturn("other_a")
         Mockito.`when`(operatorRepository.getUsernameById(otherOperatorB.id)).thenReturn("other_b")
 
-        service.removeAllOtherOperators(operatorId, groupId, "johndoe", "conference")
+        runBlocking { service.removeAllOtherOperators(operatorId, groupId, "johndoe", "conference") }
 
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).setRoomAffiliation("johndoe", "conference", "other_a", "outcast")
-        inOrder.verify(ejabberd).setRoomAffiliation("johndoe", "conference", "other_b", "outcast")
+        runBlocking {
+            inOrder.verify(ejabberd).setRoomAffiliation("johndoe", "conference", "other_a", "outcast")
+            inOrder.verify(ejabberd).setRoomAffiliation("johndoe", "conference", "other_b", "outcast")
+        }
         Mockito.verify(operatorRepository, Mockito.never()).getUsernameById(operatorId)
     }
 
@@ -84,21 +91,21 @@ class TempRoomServiceTest {
         Mockito.`when`(operatorGroupRepository.listOperatorsByGroupId(groupId)).thenReturn(listOf(otherOperatorA))
         Mockito.`when`(operatorRepository.getUsernameById(otherOperatorA.id)).thenReturn("other_a")
 
-        service.removeAllOtherOperators(operatorId, groupId, "johndoe", null)
+        runBlocking { service.removeAllOtherOperators(operatorId, groupId, "johndoe", null) }
 
-        Mockito.verify(ejabberd).setRoomAffiliation("johndoe", "conference", "other_a", "outcast")
+        runBlocking { Mockito.verify(ejabberd).setRoomAffiliation("johndoe", "conference", "other_a", "outcast") }
     }
 
     @Test
     fun removeRoomDestroysRoomOnGivenService() {
-        service.removeRoom(room, "conference")
-        Mockito.verify(ejabberd).destroyRoom(room, "conference")
+        runBlocking { service.removeRoom(room, "conference") }
+        runBlocking { Mockito.verify(ejabberd).destroyRoom(room, "conference") }
     }
 
     @Test
     fun removeRoomFallsBackToDefaultMucServiceWhenServiceIsNull() {
-        service.removeRoom(room, null)
-        Mockito.verify(ejabberd).destroyRoom(room, "conference")
+        runBlocking { service.removeRoom(room, null) }
+        runBlocking { Mockito.verify(ejabberd).destroyRoom(room, "conference") }
     }
 
     @Test
@@ -107,13 +114,15 @@ class TempRoomServiceTest {
         Mockito.`when`(operatorRepository.findById(operatorId)).thenReturn(Optional.of(operator))
         Mockito.`when`(operatorRepository.getUsernameById(previousOperatorId)).thenReturn("other_a")
 
-        service.transferToAnotherOperator(room, operatorId, previousOperatorId, "conference")
+        runBlocking { service.transferToAnotherOperator(room, operatorId, previousOperatorId, "conference") }
 
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).checkOperatorAccess()
-        inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", "operator", "admin")
-        inOrder.verify(ejabberd).setRoomSubscription(room, "conference", "operator", "Operator")
-        inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", "other_a", "outcast")
+        runBlocking {
+            inOrder.verify(ejabberd).checkOperatorAccess()
+            inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", "operator", "admin")
+            inOrder.verify(ejabberd).setRoomSubscription(room, "conference", "operator", "Operator")
+            inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", "other_a", "outcast")
+        }
     }
 
     @Test
@@ -122,11 +131,13 @@ class TempRoomServiceTest {
         Mockito.`when`(operatorRepository.findById(operatorId)).thenReturn(Optional.of(operator))
         Mockito.`when`(operatorRepository.getUsernameById(previousOperatorId)).thenReturn("other_a")
 
-        service.transferToAnotherOperator(room, operatorId, previousOperatorId, null)
+        runBlocking { service.transferToAnotherOperator(room, operatorId, previousOperatorId, null) }
 
-        Mockito.verify(ejabberd).setRoomAffiliation(room, "conference", "operator", "admin")
-        Mockito.verify(ejabberd).setRoomSubscription(room, "conference", "operator", "Operator")
-        Mockito.verify(ejabberd).setRoomAffiliation(room, "conference", "other_a", "outcast")
+        runBlocking {
+            Mockito.verify(ejabberd).setRoomAffiliation(room, "conference", "operator", "admin")
+            Mockito.verify(ejabberd).setRoomSubscription(room, "conference", "operator", "Operator")
+            Mockito.verify(ejabberd).setRoomAffiliation(room, "conference", "other_a", "outcast")
+        }
     }
 
     @Test
@@ -135,12 +146,14 @@ class TempRoomServiceTest {
             .thenReturn(listOf(otherOperatorA))
         Mockito.`when`(operatorRepository.findById(otherOperatorA.id)).thenReturn(Optional.of(otherOperatorA))
 
-        val response = service.create(userId, "John Doe", groupId, null)
+        val response = runBlocking { service.create(userId, "John Doe", groupId, null) }
 
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).createRoom(room, "John Doe", "conference")
-        inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", otherOperatorA.username, "admin")
-        inOrder.verify(ejabberd).setRoomSubscription(room, "conference", otherOperatorA.username, otherOperatorA.name)
+        runBlocking {
+            inOrder.verify(ejabberd).createRoom(room, "John Doe", "conference")
+            inOrder.verify(ejabberd).setRoomAffiliation(room, "conference", otherOperatorA.username, "admin")
+            inOrder.verify(ejabberd).setRoomSubscription(room, "conference", otherOperatorA.username, otherOperatorA.name)
+        }
         assertEquals(CreateTempRoomResponse(room, "conference"), response)
     }
 }

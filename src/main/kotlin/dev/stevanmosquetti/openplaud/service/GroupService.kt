@@ -11,10 +11,12 @@ import dev.stevanmosquetti.openplaud.repository.GroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorGroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorRepository
 import dev.stevanmosquetti.openplaud.slugify.Slugifier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
-import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Service
 import java.util.UUID
 
@@ -24,6 +26,10 @@ import java.util.UUID
  *
  * Each operation pairs the ejabberd call with its database write; on a database failure
  * after a successful ejabberd call, the remote state is compensated back so retries work.
+ *
+ * The cache-annotated methods ([getListOfGroups], [create], [removeRoom]) are plain
+ * (non-suspend) functions so Spring's cache AOP can proxy them; the work that touches
+ * ejabberd runs in a private `suspend` function reached through `runBlocking`.
  */
 @Service
 class GroupService(
@@ -57,48 +63,41 @@ class GroupService(
      * Evicts the groups cache.
      */
     @CacheEvict(GROUPS_CACHE, allEntries = true)
-    fun create(name: String, service: String): GroupResponse {
-        ejabberd.checkAdminAccess()
-        val room = slugify(name)
-        requireRoomFree(room)
-        ejabberd.createPersistentRoom(room, name, service)
-        val groupEntity = Group(name = name, node = room, service = service)
-        val group = try {
-            groupRepository.save(groupEntity)
-        } catch (dbError: RuntimeException) {
-            cleanupAfterDbFailure(room, service, dbError)
-            throw dbError
-        }
-        log.info("Created group '$name' with MUC room '$room' on service '$service'")
-        return GroupResponse(id = group.id, name = group.name, room = room, service = service)
-    }
+    fun create(name: String, service: String): GroupResponse =
+        runBlocking { createInternal(name, service) }
 
-    fun getListOfOperatorsForTheGroup(groupId: UUID): List<OperatorResponse> {
+    suspend fun getListOfOperatorsForTheGroup(groupId: UUID): List<OperatorResponse> {
         ejabberd.checkOperatorAccess()
-        return operatorGroupRepository.listOperatorsByGroupId(groupId)
-            .map {
-                o -> OperatorResponse(o.id, o.name, o.email, o.username)
-            }
-            .toList()
+        return withContext(Dispatchers.IO) {
+            operatorGroupRepository.listOperatorsByGroupId(groupId)
+                .map {
+                    o -> OperatorResponse(o.id, o.name, o.email, o.username)
+                }
+                .toList()
+        }
     }
 
     /**
      * Adds an operator to a group: sets the MUC affiliation to `member` and inserts
      * the membership row.
      */
-    fun addOperatorToGroup(groupId: UUID, operatorId: UUID) {
+    suspend fun addOperatorToGroup(groupId: UUID, operatorId: UUID) {
         ejabberd.checkAdminAccess()
         val group = requireGroup(groupId)
         val operator = requireOperator(operatorId)
         val key = OperatorGroupId(operatorId, groupId)
-        if (operatorGroupRepository.existsByOperatorIdAndGroupId(operatorId, groupId)) {
+        if (withContext(Dispatchers.IO) {
+                operatorGroupRepository.existsByOperatorIdAndGroupId(operatorId, groupId)
+            }) {
             throw ConflictException("Operator $operatorId is already a member of group $groupId")
         }
         val room = slugify(group.name)
         val user = slugify(operator.name)
         ejabberd.setRoomAffiliation(room, group.service, user, "admin")
         try {
-            operatorGroupRepository.save(OperatorGroup(key))
+            withContext(Dispatchers.IO) {
+                operatorGroupRepository.save(OperatorGroup(key))
+            }
         } catch (dbError: RuntimeException) {
             log.error("Could not persist membership of operator $operatorId in group $groupId; removing the affiliation", dbError)
             try {
@@ -115,17 +114,21 @@ class GroupService(
      * Removes an operator from a group: sets the MUC affiliation to `none` and
      * deletes the membership row.
      */
-    fun removeOperatorFromGroup(groupId: UUID, operatorId: UUID) {
+    suspend fun removeOperatorFromGroup(groupId: UUID, operatorId: UUID) {
         ejabberd.checkAdminAccess()
         val key = OperatorGroupId(operatorId, groupId)
-        operatorGroupRepository.findById(key)
-            .orElseThrow { NotFoundException("Operator $operatorId is not a member of group $groupId") }
+        withContext(Dispatchers.IO) {
+            operatorGroupRepository.findById(key)
+                .orElseThrow { NotFoundException("Operator $operatorId is not a member of group $groupId") }
+        }
         val group = requireGroup(groupId)
         val operator = requireOperator(operatorId)
         val room = slugify(group.name)
         val user = slugify(operator.name)
         ejabberd.setRoomAffiliation(room, group.service, user, "none")
-        operatorGroupRepository.deleteById(key)
+        withContext(Dispatchers.IO) {
+            operatorGroupRepository.deleteById(key)
+        }
         log.info("Removed operator $operatorId from group $groupId")
     }
 
@@ -135,10 +138,34 @@ class GroupService(
      */
     @CacheEvict(GROUPS_CACHE, allEntries = true)
     fun removeRoom(groupId: UUID) {
+        runBlocking { removeRoomInternal(groupId) }
+    }
+
+    private suspend fun createInternal(name: String, service: String): GroupResponse {
+        ejabberd.checkAdminAccess()
+        val room = slugify(name)
+        requireRoomFree(room)
+        ejabberd.createPersistentRoom(room, name, service)
+        val groupEntity = Group(name = name, node = room, service = service)
+        val group = try {
+            withContext(Dispatchers.IO) {
+                groupRepository.save(groupEntity)
+            }
+        } catch (dbError: RuntimeException) {
+            cleanupAfterDbFailure(room, service, dbError)
+            throw dbError
+        }
+        log.info("Created group '$name' with MUC room '$room' on service '$service'")
+        return GroupResponse(id = group.id, name = group.name, room = room, service = service)
+    }
+
+    private suspend fun removeRoomInternal(groupId: UUID) {
         ejabberd.checkAdminAccess()
         val group = requireGroup(groupId)
-        operatorGroupRepository.deleteByGroup(group.id)
-        groupRepository.deleteById(group.id)
+        withContext(Dispatchers.IO) {
+            operatorGroupRepository.deleteByGroup(group.id)
+            groupRepository.deleteById(group.id)
+        }
         ejabberd.destroyRoom(group.node, group.service)
         log.info("Removed group $groupId and destroyed MUC room '${group.node}' on service '${group.service}'")
     }
@@ -146,22 +173,28 @@ class GroupService(
     /**
      * Returns the group or throws NotFoundException.
      */
-    private fun requireGroup(groupId: UUID): Group =
-        groupRepository.findById(groupId)
-            .orElseThrow { NotFoundException("Group $groupId not found") }
+    private suspend fun requireGroup(groupId: UUID): Group =
+        withContext(Dispatchers.IO) {
+            groupRepository.findById(groupId)
+                .orElseThrow { NotFoundException("Group $groupId not found") }
+        }
 
     /**
      * Returns the operator or throws NotFoundException.
      */
-    private fun requireOperator(operatorId: UUID): Operator =
-        operatorRepository.findById(operatorId)
-            .orElseThrow { NotFoundException("Operator $operatorId not found") }
+    private suspend fun requireOperator(operatorId: UUID): Operator =
+        withContext(Dispatchers.IO) {
+            operatorRepository.findById(operatorId)
+                .orElseThrow { NotFoundException("Operator $operatorId not found") }
+        }
 
     /**
      * Throws ConflictException when another group already uses the MUC room.
      */
-    private fun requireRoomFree(room: String) {
-        val taken = groupRepository.findAll().any { Slugifier.slugify(it.name) == room }
+    private suspend fun requireRoomFree(room: String) {
+        val taken = withContext(Dispatchers.IO) {
+            groupRepository.findAll().any { Slugifier.slugify(it.name) == room }
+        }
         if (taken) {
             throw ConflictException("A group already exists for the MUC room '$room'")
         }
@@ -170,7 +203,7 @@ class GroupService(
     /**
      * Destroys the freshly created room to compensate a failed database write.
      */
-    private fun cleanupAfterDbFailure(room: String, service: String, cause: RuntimeException) {
+    private suspend fun cleanupAfterDbFailure(room: String, service: String, cause: RuntimeException) {
         log.error("Could not persist group for room '$room'; destroying the room", cause)
         try {
             ejabberd.destroyRoom(room, service)

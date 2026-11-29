@@ -5,6 +5,7 @@ import dev.stevanmosquetti.openplaud.dto.GroupResponse
 import dev.stevanmosquetti.openplaud.dto.OperatorResponse
 import dev.stevanmosquetti.openplaud.service.OperatorService
 import jakarta.validation.Valid
+import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -28,12 +29,12 @@ class OperatorController(
      */
     @GetMapping("/operators")
     fun getListOfOperators(): ResponseEntity<List<OperatorResponse>> {
-        return ResponseEntity.status(HttpStatus.OK).body(operatorService.getListOfOperators())
+        return ResponseEntity.status(HttpStatus.OK).body(runBlocking { operatorService.getListOfOperators() })
     }
 
     @GetMapping("/operators/{operatorId}/groups")
     fun getListOfGroupsForTheOperator(@PathVariable operatorId: UUID): ResponseEntity<List<GroupResponse>> {
-        return ResponseEntity.status(HttpStatus.OK).body(operatorService.getListOfGroupsForTheOperator(operatorId))
+        return ResponseEntity.status(HttpStatus.OK).body(runBlocking { operatorService.getListOfGroupsForTheOperator(operatorId) })
     }
 
     /**
@@ -42,7 +43,9 @@ class OperatorController(
      */
     @PostMapping("/operators")
     fun createOperator(@Valid @RequestBody request: CreateOperatorRequest): ResponseEntity<OperatorResponse> =
-        ResponseEntity.status(HttpStatus.CREATED).body(operatorService.register(request.name, request.email, request.password))
+        ResponseEntity.status(HttpStatus.CREATED).body(runBlocking {
+            operatorService.register(request.name, request.email, request.password)
+        })
 
     /**
      * Removes an operator: deletes its membership rows and `operators` row, and
@@ -50,16 +53,16 @@ class OperatorController(
      */
     @DeleteMapping("/operators/{operatorId}")
     fun deleteOperator(@PathVariable operatorId: UUID): ResponseEntity<Unit> {
-        operatorService.removeOperator(operatorId)
+        runBlocking { operatorService.removeOperator(operatorId) }
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build()
     }
-    
+
     /**
      * Verifies the caller's operator credentials against ejabberd `check_password`.
      */
     @GetMapping("/operator/login")
     fun checkPassword(): ResponseEntity<Unit> {
-        operatorService.checkAccess()
+        runBlocking { operatorService.checkAccess() }
         return ResponseEntity.status(HttpStatus.OK).build()
     }
 }
