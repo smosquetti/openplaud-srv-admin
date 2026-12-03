@@ -61,17 +61,22 @@ database as the source of truth for **Operators** (XMPP users), **Groups**
 
 ## Configuration
 
-All configuration lives in `src/main/resources/application.properties`:
+All configuration lives in `src/main/resources/application.properties`. Each
+value can be overridden with an environment variable (the `Default` column is
+used when the variable is not set):
 
-| Property | Default | Purpose |
-| --- | --- | --- |
-| `spring.datasource.url` | `jdbc:postgresql://localhost:5432/openplaud` | PostgreSQL |
-| `spring.datasource.username` / `.password` | `admin` / `admin` | PostgreSQL |
-| `spring.data.redis.host` / `.port` | `localhost` / `6379` | Redis cache for the groups list |
-| `ejabberd.base-url` | `http://localhost:5280/api` | `mod_http_api` endpoint |
-| `ejabberd.host` | `localhost` | XMPP host part of JIDs |
-| `ejabberd.muc-service` | `conference` | Default MUC service |
-| `ejabberd.username` / `ejabberd.password` | `admin@localhost` / `admin` | Admin account for room management |
+| Property | Environment variable | Default | Purpose |
+| --- | --- | --- | --- |
+| `spring.datasource.url` | `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/openplaud` | PostgreSQL |
+| `spring.datasource.username` | `SPRING_DATASOURCE_USERNAME` | `admin` | PostgreSQL |
+| `spring.datasource.password` | `SPRING_DATASOURCE_PASSWORD` | `admin` | PostgreSQL |
+| `spring.data.redis.host` | `SPRING_DATA_REDIS_HOST` | `localhost` | Redis cache for the groups list |
+| `spring.data.redis.port` | `SPRING_DATA_REDIS_PORT` | `6379` | Redis cache for the groups list |
+| `ejabberd.base-url` | `EJABBERD_BASE_URL` | `http://localhost:5280/api` | `mod_http_api` endpoint |
+| `ejabberd.host` | `EJABBERD_HOST` | `localhost` | XMPP host part of JIDs |
+| `ejabberd.muc-service` | `EJABBERD_MUC_SERVICE` | `conference` | Default MUC service |
+| `ejabberd.username` | `EJABBERD_USERNAME` | `admin@localhost` | Admin account for room management |
+| `ejabberd.password` | `EJABBERD_PASSWORD` | `admin` | Admin account for room management |
 
 ## Running
 
