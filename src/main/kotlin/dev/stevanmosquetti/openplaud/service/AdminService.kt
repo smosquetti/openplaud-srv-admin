@@ -15,7 +15,7 @@ class AdminService(
      * Verifies the caller is the configured admin account and its credentials pass
      * `check_password`.
      */
-    fun checkAdminAccess(): Unit {
+    suspend fun checkAdminAccess() {
         ejabberd.checkAdminAccess()
     }
 }

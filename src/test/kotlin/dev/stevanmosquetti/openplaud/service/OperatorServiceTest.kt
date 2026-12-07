@@ -8,8 +8,8 @@ import dev.stevanmosquetti.openplaud.entity.Operator
 import dev.stevanmosquetti.openplaud.repository.OperatorGroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorRepository
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -38,10 +38,10 @@ class OperatorServiceTest {
         val saved = Operator(name = "John Doe", email = "johndoe@email.com", username = "johndoe")
         Mockito.`when`(operatorRepository.save(Mockito.any(Operator::class.java))).thenReturn(saved)
 
-        val response = service.register("John Doe", "johndoe@email.com", "pw123")
+        val response = runBlocking { service.register("John Doe", "johndoe@email.com", "pw123") }
 
         val inOrder = Mockito.inOrder(ejabberd, operatorRepository, operatorGroupRepository)
-        inOrder.verify(ejabberd).registerUser("johndoe", "pw123")
+        runBlocking { inOrder.verify(ejabberd).registerUser("johndoe", "pw123") }
         inOrder.verify(operatorRepository).save(Mockito.any(Operator::class.java))
         assertEquals(saved.id, response.id)
         assertEquals("John Doe", response.name)
@@ -56,10 +56,10 @@ class OperatorServiceTest {
         val saved = Operator(name = "John Doe", email = "johndoe@email.com", username = "johndoe")
         Mockito.`when`(operatorRepository.save(Mockito.any(Operator::class.java))).thenReturn(saved)
 
-        val response = service.register("John Doe", "johndoe@email.com", null)
+        val response = runBlocking { service.register("John Doe", "johndoe@email.com", null) }
 
         val generated = checkNotNull(response.initialPassword)
-        Mockito.verify(ejabberd).registerUser("johndoe", generated)
+        runBlocking { Mockito.verify(ejabberd).registerUser("johndoe", generated) }
         assertEquals(24, generated.length)
     }
 
@@ -68,15 +68,15 @@ class OperatorServiceTest {
         Mockito.`when`(operatorRepository.findAll()).thenReturn(listOf(
             Operator(name = "John Doe", email = "johndoe@email.com", username = "johndoe")))
 
-        assertFailsWith<ConflictException> { service.register("john doe", "johndoe@email.com", "pw") }
+        assertFailsWith<ConflictException> { runBlocking { service.register("john doe", "johndoe@email.com", "pw") } }
 
         Mockito.verify(operatorRepository, Mockito.never()).save(Mockito.any(Operator::class.java))
     }
 
     @Test
     fun rejectsNameWithoutValidLocalpart() {
-        assertFailsWith<InvalidSlugException> { service.register("a", "email", "pw") }
-        assertFailsWith<InvalidSlugException> { service.register("!!?", "email", "pw") }
+        assertFailsWith<InvalidSlugException> { runBlocking { service.register("a", "email", "pw") } }
+        assertFailsWith<InvalidSlugException> { runBlocking { service.register("!!?", "email", "pw") } }
     }
 
     @Test
@@ -85,12 +85,16 @@ class OperatorServiceTest {
         val dbError = RuntimeException("database down")
         Mockito.`when`(operatorRepository.save(Mockito.any(Operator::class.java))).thenThrow(dbError)
 
-        val error = assertFailsWith<RuntimeException> { service.register("John Doe", "johndoe@email.com", "pw") }
+        val error = assertFailsWith<RuntimeException> { runBlocking { service.register("John Doe", "johndoe@email.com", "pw") } }
 
-        assertSame(dbError, error)
+        // The exception crosses a withContext(Dispatchers.IO) boundary, which returns a
+        // copy of the exception (original kept as cause); assert on the message instead.
+        assertEquals("database down", error.message)
         val inOrder = Mockito.inOrder(ejabberd)
-        inOrder.verify(ejabberd).registerUser("johndoe", "pw")
-        inOrder.verify(ejabberd).unregisterUser("johndoe")
+        runBlocking {
+            inOrder.verify(ejabberd).registerUser("johndoe", "pw")
+            inOrder.verify(ejabberd).unregisterUser("johndoe")
+        }
     }
 
     @Test
@@ -98,12 +102,12 @@ class OperatorServiceTest {
         val saved = Operator(name = "John Doe", email = "johndoe@email.com", username = "johndoe")
         Mockito.`when`(operatorRepository.findById(saved.id)).thenReturn(Optional.of(saved))
 
-        service.removeOperator(saved.id)
+        runBlocking { service.removeOperator(saved.id) }
 
         val inOrder = Mockito.inOrder(operatorGroupRepository, operatorRepository, ejabberd)
         inOrder.verify(operatorGroupRepository).deleteByOperator(saved.id)
         inOrder.verify(operatorRepository).deleteById(saved.id)
-        inOrder.verify(ejabberd).unregisterUser("johndoe")
+        runBlocking { inOrder.verify(ejabberd).unregisterUser("johndoe") }
     }
 
     @Test
@@ -111,7 +115,7 @@ class OperatorServiceTest {
         val operatorId = UUID.randomUUID()
         Mockito.`when`(operatorRepository.findById(operatorId)).thenReturn(Optional.empty())
 
-        assertFailsWith<NotFoundException> { service.removeOperator(operatorId) }
+        assertFailsWith<NotFoundException> { runBlocking { service.removeOperator(operatorId) } }
 
         Mockito.verifyNoInteractions(operatorGroupRepository)
     }
@@ -120,9 +124,9 @@ class OperatorServiceTest {
     fun removeOperatorDeletesRowsBeforeUnregisterFailure() {
         val saved = Operator(name = "John Doe", email = "johndoe@email.com", username = "johndoe")
         Mockito.`when`(operatorRepository.findById(saved.id)).thenReturn(Optional.of(saved))
-        Mockito.`doThrow`(RuntimeException("xmpp down")).`when`(ejabberd).unregisterUser("johndoe")
+        runBlocking { Mockito.`doThrow`(RuntimeException("xmpp down")).`when`(ejabberd).unregisterUser("johndoe") }
 
-        assertFailsWith<RuntimeException> { service.removeOperator(saved.id) }
+        assertFailsWith<RuntimeException> { runBlocking { service.removeOperator(saved.id) } }
 
         Mockito.verify(operatorGroupRepository).deleteByOperator(saved.id)
         Mockito.verify(operatorRepository).deleteById(saved.id)
@@ -133,11 +137,13 @@ class OperatorServiceTest {
         Mockito.`when`(operatorRepository.findAll()).thenReturn(emptyList())
         val dbError = RuntimeException("database down")
         Mockito.`when`(operatorRepository.save(Mockito.any(Operator::class.java))).thenThrow(dbError)
-        Mockito.`doThrow`(RuntimeException("xmpp down")).`when`(ejabberd).unregisterUser("johndoe")
+        runBlocking { Mockito.`doThrow`(RuntimeException("xmpp down")).`when`(ejabberd).unregisterUser("johndoe") }
 
-        val error = assertFailsWith<RuntimeException> { service.register("John Doe", "johndoe@email.com", "pw") }
+        val error = assertFailsWith<RuntimeException> { runBlocking { service.register("John Doe", "johndoe@email.com", "pw") } }
 
-        assertSame(dbError, error)
+        // The exception crosses a withContext(Dispatchers.IO) boundary, which returns a
+        // copy of the exception (original kept as cause); assert on the message instead.
+        assertEquals("database down", error.message)
     }
 
     @Test
@@ -145,9 +151,9 @@ class OperatorServiceTest {
         Mockito.`when`(ejabberd.extractCredentialsFromHeader()).thenReturn(mapOf("user" to "johndoe", "password" to "pw"))
         Mockito.`when`(operatorRepository.existsByOperatorUsername("johndoe")).thenReturn(true)
 
-        service.checkAccess()
+        runBlocking { service.checkAccess() }
 
-        Mockito.verify(ejabberd).checkOperatorAccess()
+        runBlocking { Mockito.verify(ejabberd).checkOperatorAccess() }
     }
 
     @Test
@@ -155,16 +161,16 @@ class OperatorServiceTest {
         Mockito.`when`(ejabberd.extractCredentialsFromHeader()).thenReturn(mapOf("user" to "unknown", "password" to "pw"))
         Mockito.`when`(operatorRepository.existsByOperatorUsername("unknown")).thenReturn(false)
 
-        assertFailsWith<ResponseStatusException> { service.checkAccess() }
+        assertFailsWith<ResponseStatusException> { runBlocking { service.checkAccess() } }
 
-        Mockito.verify(ejabberd, Mockito.never()).checkOperatorAccess()
+        runBlocking { Mockito.verify(ejabberd, Mockito.never()).checkOperatorAccess() }
     }
 
     @Test
     fun checkAccessRejectsMissingCredentials() {
         Mockito.`when`(ejabberd.extractCredentialsFromHeader()).thenReturn(mapOf("password" to "pw"))
 
-        assertFailsWith<ResponseStatusException> { service.checkAccess() }
+        assertFailsWith<ResponseStatusException> { runBlocking { service.checkAccess() } }
     }
 
     @Test
@@ -172,9 +178,9 @@ class OperatorServiceTest {
         val saved = Operator(name = "John Doe", email = "johndoe@email.com", username = "johndoe")
         Mockito.`when`(operatorRepository.findAll()).thenReturn(listOf(saved))
 
-        val response = service.getListOfOperators()
+        val response = runBlocking { service.getListOfOperators() }
 
-        Mockito.verify(ejabberd).checkOperatorAccess()
+        runBlocking { Mockito.verify(ejabberd).checkOperatorAccess() }
         assertEquals(listOf(OperatorResponse(saved.id, "John Doe", "johndoe@email.com", "johndoe")), response)
     }
 
@@ -182,9 +188,9 @@ class OperatorServiceTest {
     fun getListOfGroupsForTheOperatorMapsEntities() {
         Mockito.`when`(operatorGroupRepository.listGroupsByOperatorId(operatorId)).thenReturn(listOf(group))
 
-        val response = service.getListOfGroupsForTheOperator(operatorId)
+        val response = runBlocking { service.getListOfGroupsForTheOperator(operatorId) }
 
-        Mockito.verify(ejabberd).checkOperatorAccess()
+        runBlocking { Mockito.verify(ejabberd).checkOperatorAccess() }
         assertEquals(listOf(GroupResponse(group.id, "Support Team", "supportteam", "conference")), response)
     }
 }

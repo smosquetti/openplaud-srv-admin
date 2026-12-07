@@ -1,6 +1,7 @@
 package dev.stevanmosquetti.openplaud.service
 
 import dev.stevanmosquetti.openplaud.client.EjabberdClient
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -16,9 +17,9 @@ class CustomerServiceTest {
     fun registerCallsEjabberdAndReturnsGivenPassword() {
         val user = UUID.randomUUID()
 
-        val response = service.register(user, "John Doe", "pw123")
+        val response = runBlocking { service.register(user, "John Doe", "pw123") }
 
-        Mockito.verify(ejabberd).registerUser(user.toString(), "pw123")
+        runBlocking { Mockito.verify(ejabberd).registerUser(user.toString(), "pw123") }
         assertEquals(user.toString(), response.user)
         assertEquals("John Doe", response.name)
         assertEquals("pw123", response.password)
@@ -28,10 +29,10 @@ class CustomerServiceTest {
     fun registerGeneratesPasswordWhenOmitted() {
         val user = UUID.randomUUID()
 
-        val response = service.register(user, "John Doe", null)
+        val response = runBlocking { service.register(user, "John Doe", null) }
 
         val generated = response.password
-        Mockito.verify(ejabberd).registerUser(user.toString(), generated)
+        runBlocking { Mockito.verify(ejabberd).registerUser(user.toString(), generated) }
         assertEquals(24, generated.length)
         assertTrue(generated.all { it.isLetterOrDigit() })
     }
@@ -40,9 +41,9 @@ class CustomerServiceTest {
     fun removeCustomerUnregistersXmppUser() {
         val customerId = UUID.randomUUID()
 
-        service.removeCustomer(customerId)
+        runBlocking { service.removeCustomer(customerId) }
 
-        Mockito.verify(ejabberd).unregisterUser(customerId.toString())
+        runBlocking { Mockito.verify(ejabberd).unregisterUser(customerId.toString()) }
     }
 
     @Test

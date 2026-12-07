@@ -1,6 +1,7 @@
 package dev.stevanmosquetti.openplaud.service
 
 import dev.stevanmosquetti.openplaud.client.EjabberdClient
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
 
@@ -11,8 +12,8 @@ class AdminServiceTest {
 
     @Test
     fun checkAdminAccessDelegatesToEjabberd() {
-        service.checkAdminAccess()
+        runBlocking { service.checkAdminAccess() }
 
-        Mockito.verify(ejabberd).checkAdminAccess()
+        runBlocking { Mockito.verify(ejabberd).checkAdminAccess() }
     }
 }

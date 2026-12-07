@@ -2,6 +2,7 @@ package dev.stevanmosquetti.openplaud.config
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.cache.annotation.EnableCaching
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -24,17 +25,20 @@ import java.time.Duration
  */
 @Configuration
 @EnableCaching
-class CacheConfig(private val connectionFactory: RedisConnectionFactory) {
+class CacheConfig(
+    private val connectionFactory: RedisConnectionFactory,
+    @Value("\${openplaud.cache.ttl}") private val entryTtl: Duration,
+) {
 
     /**
-     * Builds the Redis-backed CacheManager: JSON-serialized values, 5-minute entry
-     * TTL, and the `openplaud:` key prefix.
+     * Builds the Redis-backed CacheManager: JSON-serialized values, a configurable
+     * entry TTL (`openplaud.cache.ttl`), and the `openplaud:` key prefix.
      */
     @Bean
     fun cacheManager(): RedisCacheManager {
         val defaultConfig = RedisCacheConfiguration.defaultCacheConfig()
             .computePrefixWith { cacheName -> "openplaud:$cacheName:" }
-            .entryTtl(Duration.ofMinutes(5))
+            .entryTtl(entryTtl)
             .serializeValuesWith(
                 RedisSerializationContext.SerializationPair.fromSerializer(valueSerializer())
             )

@@ -1,6 +1,7 @@
 package dev.stevanmosquetti.openplaud.web
 
 import dev.stevanmosquetti.openplaud.service.AdminService
+import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -19,7 +20,7 @@ class AdminController(
      */
     @GetMapping("/login")
     fun checkPassword(): ResponseEntity<Unit> {
-        adminService.checkAdminAccess()
+        runBlocking { adminService.checkAdminAccess() }
         return ResponseEntity.status(HttpStatus.OK).build()
     }
 }

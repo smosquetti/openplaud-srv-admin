@@ -1,6 +1,7 @@
 package dev.stevanmosquetti.openplaud.web
 
 import dev.stevanmosquetti.openplaud.service.AdminService
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -16,6 +17,6 @@ class AdminControllerTest {
         val result = controller.checkPassword()
 
         assertEquals(HttpStatus.OK, result.statusCode)
-        Mockito.verify(adminService).checkAdminAccess()
+        runBlocking { Mockito.verify(adminService).checkAdminAccess() }
     }
 }

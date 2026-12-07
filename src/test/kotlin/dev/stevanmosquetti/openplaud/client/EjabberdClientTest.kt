@@ -2,6 +2,7 @@ package dev.stevanmosquetti.openplaud.client
 
 import com.sun.net.httpserver.HttpServer
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -75,7 +76,7 @@ class EjabberdClientTest {
 
     @Test
     fun registerPostsFlatJsonWithBasicAuth() {
-        client.registerUser("johndoe", "secret")
+        runBlocking { client.registerUser("johndoe", "secret") }
 
         val request = lastRequest()
         assertEquals("/api/register", request.path)
@@ -89,7 +90,7 @@ class EjabberdClientTest {
 
     @Test
     fun createRoomPostsPersistentOption() {
-        client.createPersistentRoom("support", "Support Service", "conference")
+        runBlocking { client.createPersistentRoom("support", "Support Service", "conference") }
 
         val request = lastRequest()
         assertEquals("/api/create_room_with_opts", request.path)
@@ -116,7 +117,7 @@ class EjabberdClientTest {
 
     @Test
     fun setRoomAffiliationPostsRoomUserAndAffiliation() {
-        client.setRoomAffiliation("support", "conference", "johndoe")
+        runBlocking { client.setRoomAffiliation("support", "conference", "johndoe") }
 
         val request = lastRequest()
         assertEquals("/api/set_room_affiliation", request.path)
@@ -133,7 +134,7 @@ class EjabberdClientTest {
         nextStatus.set(500)
         nextBody.set("""{"message":"User already exists"}""")
 
-        val error = assertFailsWith<EjabberdException> { client.registerUser("johndoe", "secret") }
+        val error = assertFailsWith<EjabberdException> { runBlocking { client.registerUser("johndoe", "secret") } }
         assertEquals("User already exists", error.message)
     }
 
@@ -142,13 +143,13 @@ class EjabberdClientTest {
         nextStatus.set(500)
         nextBody.set("not json at all")
 
-        val error = assertFailsWith<EjabberdException> { client.registerUser("johndoe", "secret") }
+        val error = assertFailsWith<EjabberdException> { runBlocking { client.registerUser("johndoe", "secret") } }
         assertEquals("Unknown ejabberd error", error.message)
     }
 
     @Test
     fun unregisterPostsUserAndHost() {
-        client.unregisterUser("johndoe")
+        runBlocking { client.unregisterUser("johndoe") }
 
         val request = lastRequest()
         assertEquals("/api/unregister", request.path)
@@ -159,7 +160,7 @@ class EjabberdClientTest {
 
     @Test
     fun createRoomPostsMembersOnlyOption() {
-        client.createRoom("johndoe", "Support", "conference")
+        runBlocking { client.createRoom("johndoe", "Support", "conference") }
 
         val request = lastRequest()
         assertEquals("/api/create_room_with_opts", request.path)
@@ -184,7 +185,7 @@ class EjabberdClientTest {
 
     @Test
     fun destroyPostsRoomAndService() {
-        client.destroyRoom("support", "conference")
+        runBlocking { client.destroyRoom("support", "conference") }
 
         val request = lastRequest()
         assertEquals("/api/destroy_room", request.path)
@@ -197,7 +198,7 @@ class EjabberdClientTest {
     fun getRoomAffiliationPostsJidAndStripsQuotes() {
         nextBody.set("\"member\"")
 
-        val result = client.getRoomAffiliation("support", "conference", "johndoe@localhost")
+        val result = runBlocking { client.getRoomAffiliation("support", "conference", "johndoe@localhost") }
 
         assertEquals("member", result)
         val request = lastRequest()
@@ -210,7 +211,7 @@ class EjabberdClientTest {
 
     @Test
     fun setRoomSubscriptionPostsUserHostNickAndNodes() {
-        client.setRoomSubscription("support", "conference", "johndoe", "John Doe")
+        runBlocking { client.setRoomSubscription("support", "conference", "johndoe", "John Doe") }
 
         val request = lastRequest()
         assertEquals("/api/subscribe_room", request.path)
@@ -227,7 +228,7 @@ class EjabberdClientTest {
     fun checkOperatorAccessPostsCheckPasswordForDecodedUser() {
         nextBody.set("0")
 
-        client.checkOperatorAccess()
+        runBlocking { client.checkOperatorAccess() }
 
         val request = lastRequest()
         assertEquals("/api/check_password", request.path)
@@ -241,7 +242,7 @@ class EjabberdClientTest {
     fun checkOperatorAccessThrows401WhenPasswordInvalid() {
         nextBody.set("1")
 
-        val error = assertFailsWith<EjabberdException> { client.checkOperatorAccess() }
+        val error = assertFailsWith<EjabberdException> { runBlocking { client.checkOperatorAccess() } }
 
         assertEquals(401, error.statusCode.value())
         assertEquals("Unauthorized", error.status)
@@ -251,7 +252,7 @@ class EjabberdClientTest {
     fun checkAdminAccessAcceptsConfiguredAdmin() {
         nextBody.set("0")
 
-        client.checkAdminAccess()
+        runBlocking { client.checkAdminAccess() }
 
         val json = objectMapper.readTree(lastRequest().body)
         assertEquals("admin", json.get("user")?.asText())
@@ -265,7 +266,7 @@ class EjabberdClientTest {
         }
         RequestContextHolder.setRequestAttributes(ServletRequestAttributes(otherUser))
 
-        val error = assertFailsWith<EjabberdException> { client.checkAdminAccess() }
+        val error = assertFailsWith<EjabberdException> { runBlocking { client.checkAdminAccess() } }
 
         assertEquals(401, error.statusCode.value())
         assertEquals("Unauthorized", error.status)
@@ -275,7 +276,7 @@ class EjabberdClientTest {
     fun checkAdminAccessThrows401WhenPasswordInvalid() {
         nextBody.set("1")
 
-        val error = assertFailsWith<EjabberdException> { client.checkAdminAccess() }
+        val error = assertFailsWith<EjabberdException> { runBlocking { client.checkAdminAccess() } }
 
         assertEquals(401, error.statusCode.value())
         assertEquals("Unauthorized", error.status)
@@ -306,7 +307,7 @@ class EjabberdClientTest {
         nextStatus.set(500)
         nextBody.set("""{"message":"Server error"}""")
 
-        val error = assertFailsWith<EjabberdException> { client.checkOperatorAccess() }
+        val error = assertFailsWith<EjabberdException> { runBlocking { client.checkOperatorAccess() } }
 
         assertEquals("Server error", error.message)
     }
@@ -316,6 +317,6 @@ class EjabberdClientTest {
         nextStatus.set(200)
         nextBody.set("")
 
-        assertEquals("", client.getRoomAffiliation("support", "conference", "johndoe@localhost"))
+        assertEquals("", runBlocking { client.getRoomAffiliation("support", "conference", "johndoe@localhost") })
     }
 }

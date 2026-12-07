@@ -7,6 +7,8 @@ import dev.stevanmosquetti.openplaud.entity.Operator
 import dev.stevanmosquetti.openplaud.repository.OperatorGroupRepository
 import dev.stevanmosquetti.openplaud.repository.OperatorRepository
 import dev.stevanmosquetti.openplaud.slugify.Slugifier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -33,23 +35,27 @@ class OperatorService(
     /**
      * Lists all operators from the database
      */
-    fun getListOfOperators(): List<OperatorResponse> {
+    suspend fun getListOfOperators(): List<OperatorResponse> {
         ejabberd.checkOperatorAccess()
-        return operatorRepository.findAll()
-            .filterIsInstance<Operator>()
-            .map {
-                o -> OperatorResponse(o.id, o.name, o.email, o.username)
-            }
-            .toList()
+        return withContext(Dispatchers.IO) {
+            operatorRepository.findAll()
+                .filterIsInstance<Operator>()
+                .map {
+                    o -> OperatorResponse(o.id, o.name, o.email, o.username)
+                }
+                .toList()
+        }
     }
 
-    fun getListOfGroupsForTheOperator(operatorId: UUID): List<GroupResponse> {
+    suspend fun getListOfGroupsForTheOperator(operatorId: UUID): List<GroupResponse> {
         ejabberd.checkOperatorAccess()
-        return operatorGroupRepository.listGroupsByOperatorId(operatorId)
-            .map {
-                g -> GroupResponse(g.id, g.name, g.node, g.service)
-            }
-            .toList()
+        return withContext(Dispatchers.IO) {
+            operatorGroupRepository.listGroupsByOperatorId(operatorId)
+                .map {
+                    g -> GroupResponse(g.id, g.name, g.node, g.service)
+                }
+                .toList()
+        }
     }
 
     /**
@@ -57,14 +63,16 @@ class OperatorService(
      * When no password is given, one is generated and returned (once) in the
      * response.
      */
-    fun register(name: String, email: String, password: String?): OperatorResponse {
+    suspend fun register(name: String, email: String, password: String?): OperatorResponse {
         ejabberd.checkAdminAccess()
         val xmppUser = slugify(name)
         requireXmppUserFree(xmppUser)
         val actualPassword = password ?: generatePassword()
         ejabberd.registerUser(xmppUser, actualPassword)
         val operator = try {
-            operatorRepository.save(Operator(name = name, username = xmppUser, email = email))
+            withContext(Dispatchers.IO) {
+                operatorRepository.save(Operator(name = name, username = xmppUser, email = email))
+            }
         } catch (dbError: RuntimeException) {
             cleanupAfterDbFailure(xmppUser, dbError)
             throw dbError
@@ -83,14 +91,16 @@ class OperatorService(
      * Throws ConflictException when another operator already produces the same
      * XMPP user.
      */
-    private fun requireXmppUserFree(xmppUser: String) {
-        val taken = operatorRepository.findAll().any { Slugifier.slugify(it.name) == xmppUser }
+    private suspend fun requireXmppUserFree(xmppUser: String) {
+        val taken = withContext(Dispatchers.IO) {
+            operatorRepository.findAll().any { Slugifier.slugify(it.name) == xmppUser }
+        }
         if (taken) {
             throw ConflictException("An operator already exists for the XMPP user '$xmppUser'")
         }
     }
 
-    private fun cleanupAfterDbFailure(xmppUser: String, cause: RuntimeException) {
+    private suspend fun cleanupAfterDbFailure(xmppUser: String, cause: RuntimeException) {
         log.error("Could not persist operator '$xmppUser'; unregistering the XMPP user", cause)
         try {
             ejabberd.unregisterUser(xmppUser)
@@ -103,23 +113,27 @@ class OperatorService(
      * Removes an operator: deletes its membership rows and `operators` row, and
      * unregisters the XMPP user.
      */
-    fun removeOperator(operatorId: UUID) {
+    suspend fun removeOperator(operatorId: UUID) {
         ejabberd.checkAdminAccess()
         val operator = requireOperator(operatorId)
-        operatorGroupRepository.deleteByOperator(operator.id)
-        operatorRepository.deleteById(operator.id)
+        withContext(Dispatchers.IO) {
+            operatorGroupRepository.deleteByOperator(operator.id)
+            operatorRepository.deleteById(operator.id)
+        }
         ejabberd.unregisterUser(operator.username)
         log.info("Removed operator $operatorId and unregistered XMPP user '${operator.username}'")
     }
-    
+
     /**
      * Check is the Operator is registed in the database and
      * verifies the operator's Basic auth credentials against ejabberd
      * `check_password`.
      */
-    fun checkAccess() {
+    suspend fun checkAccess() {
         val user = ejabberd.extractCredentialsFromHeader()["user"] ?: ""
-        if (user.isNotEmpty() && operatorRepository.existsByOperatorUsername(user.split("@")[0])) {
+        if (user.isNotEmpty() && withContext(Dispatchers.IO) {
+                operatorRepository.existsByOperatorUsername(user.split("@")[0])
+            }) {
             ejabberd.checkOperatorAccess()
         } else {
             throw ResponseStatusException(HttpStatus.FORBIDDEN, "You do not have permission to access this resource")
@@ -129,9 +143,11 @@ class OperatorService(
     /**
      * Returns the operator or throws NotFoundException.
      */
-    private fun requireOperator(operatorId: UUID): Operator =
-        operatorRepository.findById(operatorId)
-            .orElseThrow { NotFoundException("Operator $operatorId not found") }
+    private suspend fun requireOperator(operatorId: UUID): Operator =
+        withContext(Dispatchers.IO) {
+            operatorRepository.findById(operatorId)
+                .orElseThrow { NotFoundException("Operator $operatorId not found") }
+        }
 
     /**
      * Slugifies the display name; an invalid localpart becomes

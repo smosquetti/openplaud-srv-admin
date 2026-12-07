@@ -6,6 +6,7 @@ import dev.stevanmosquetti.openplaud.dto.JoinChatroomRequest
 import dev.stevanmosquetti.openplaud.dto.TransferRequest
 import dev.stevanmosquetti.openplaud.service.TempRoomService
 import jakarta.validation.Valid
+import kotlinx.coroutines.runBlocking
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PostMapping
@@ -25,22 +26,24 @@ class TempRoomController(
      */
     @PostMapping()
     fun createChatroom(@Valid @RequestBody request: CreateTempRoomRequest): ResponseEntity<CreateTempRoomResponse> {
-        return ResponseEntity.status(HttpStatus.CREATED).body(tempRoomService.create(request.user, request.name, request.groupId, request.service))
+        return ResponseEntity.status(HttpStatus.CREATED).body(runBlocking {
+            tempRoomService.create(request.user, request.name, request.groupId, request.service)
+        })
     }
-    
+
     /**
      * Joins a temp room: all *other* operators of the group are set to `outcast` so
      * only the joining operator keeps access.
      */
     @PostMapping("/join")
     fun joinChatroom(@Valid @RequestBody request: JoinChatroomRequest): ResponseEntity<Unit> {
-        tempRoomService.removeAllOtherOperators(request.operatorId, request.groupId, request.room, request.service)
+        runBlocking { tempRoomService.removeAllOtherOperators(request.operatorId, request.groupId, request.room, request.service) }
         return ResponseEntity.status(HttpStatus.OK).build()
     }
 
     @PostMapping("/transfer")
     fun transferToAnotherOperator(@Valid @RequestBody request: TransferRequest): ResponseEntity<Unit> {
-        tempRoomService.transferToAnotherOperator(request.room, request.operatorId, request.previousOperatorId, request.service)
+        runBlocking { tempRoomService.transferToAnotherOperator(request.room, request.operatorId, request.previousOperatorId, request.service) }
         return ResponseEntity.status(HttpStatus.OK).build()
     }
 }

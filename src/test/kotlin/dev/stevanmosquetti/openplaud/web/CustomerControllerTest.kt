@@ -3,6 +3,7 @@ package dev.stevanmosquetti.openplaud.web
 import dev.stevanmosquetti.openplaud.dto.CreateCustomerRequest
 import dev.stevanmosquetti.openplaud.dto.CustomerResponse
 import dev.stevanmosquetti.openplaud.service.CustomerService
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -18,7 +19,7 @@ class CustomerControllerTest {
     fun createCustomerReturnsCreatedWithServiceResult() {
         val user = UUID.randomUUID()
         val response = CustomerResponse(user.toString(), "John Doe", "pw123")
-        Mockito.`when`(customerService.register(user, "John Doe", "pw123")).thenReturn(response)
+        runBlocking { Mockito.`when`(customerService.register(user, "John Doe", "pw123")).thenReturn(response) }
 
         val result = controller.createCustomer(CreateCustomerRequest(user, "John Doe", "pw123"))
 
@@ -32,12 +33,12 @@ class CustomerControllerTest {
     fun createCustomerForwardsNullPassword() {
         val user = UUID.randomUUID()
         val response = CustomerResponse(user.toString(), "John Doe", "generated")
-        Mockito.`when`(customerService.register(user, "John Doe", null)).thenReturn(response)
+        runBlocking { Mockito.`when`(customerService.register(user, "John Doe", null)).thenReturn(response) }
 
         val result = controller.createCustomer(CreateCustomerRequest(user, "John Doe"))
 
         assertEquals(HttpStatus.CREATED, result.statusCode)
-        Mockito.verify(customerService).register(user, "John Doe", null)
+        runBlocking { Mockito.verify(customerService).register(user, "John Doe", null) }
     }
 
     @Test
@@ -47,6 +48,6 @@ class CustomerControllerTest {
         val result = controller.deleteOperator(customerId)
 
         assertEquals(HttpStatus.NO_CONTENT, result.statusCode)
-        Mockito.verify(customerService).removeCustomer(customerId)
+        runBlocking { Mockito.verify(customerService).removeCustomer(customerId) }
     }
 }

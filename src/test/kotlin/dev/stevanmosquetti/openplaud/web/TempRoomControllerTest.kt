@@ -5,6 +5,7 @@ import dev.stevanmosquetti.openplaud.dto.CreateTempRoomResponse
 import dev.stevanmosquetti.openplaud.dto.JoinChatroomRequest
 import dev.stevanmosquetti.openplaud.dto.TransferRequest
 import dev.stevanmosquetti.openplaud.service.TempRoomService
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito
@@ -24,26 +25,26 @@ class TempRoomControllerTest {
     fun createOperatorReturnsCreatedWithServiceResult() {
         val groupId = UUID.randomUUID()
         val expected = CreateTempRoomResponse("johndoe", "conference")
-        Mockito.`when`(tempRoomService.create(userId, "john.doe", groupId, "conference")).thenReturn(expected)
+        runBlocking { Mockito.`when`(tempRoomService.create(userId, "john.doe", groupId, "conference")).thenReturn(expected) }
 
         val response = controller.createChatroom(CreateTempRoomRequest(userId,"john.doe", groupId, "conference"))
 
         assertEquals(HttpStatus.CREATED, response.statusCode)
         assertEquals(expected, response.body)
-        Mockito.verify(tempRoomService).create(userId, "john.doe", groupId, "conference")
+        runBlocking { Mockito.verify(tempRoomService).create(userId, "john.doe", groupId, "conference") }
     }
 
     @Test
     fun createOperatorForwardsNullServiceToTempRoomService() {
         val groupId = UUID.randomUUID()
         val expected = CreateTempRoomResponse(room, "conference")
-        Mockito.`when`(tempRoomService.create(userId, "john.doe", groupId, null)).thenReturn(expected)
+        runBlocking { Mockito.`when`(tempRoomService.create(userId, "john.doe", groupId, null)).thenReturn(expected) }
 
         val response = controller.createChatroom(CreateTempRoomRequest(userId,"john.doe", groupId))
 
         assertEquals(HttpStatus.CREATED, response.statusCode)
         assertEquals(expected, response.body)
-        Mockito.verify(tempRoomService).create(userId, "john.doe", groupId, null)
+        runBlocking { Mockito.verify(tempRoomService).create(userId, "john.doe", groupId, null) }
     }
 
     @Test
@@ -56,7 +57,7 @@ class TempRoomControllerTest {
         )
 
         assertEquals(HttpStatus.OK, response.statusCode)
-        Mockito.verify(tempRoomService).removeAllOtherOperators(operatorId, groupId, "johndoe", "support")
+        runBlocking { Mockito.verify(tempRoomService).removeAllOtherOperators(operatorId, groupId, "johndoe", "support") }
     }
 
     @Test
@@ -66,7 +67,7 @@ class TempRoomControllerTest {
 
         controller.joinChatroom(JoinChatroomRequest(operatorId, groupId, "johndoe"))
 
-        Mockito.verify(tempRoomService).removeAllOtherOperators(operatorId, groupId, "johndoe", null)
+        runBlocking { Mockito.verify(tempRoomService).removeAllOtherOperators(operatorId, groupId, "johndoe", null) }
     }
 
     @Test
@@ -76,7 +77,7 @@ class TempRoomControllerTest {
         val response = controller.transferToAnotherOperator(TransferRequest("johndoe", operatorId, previousOperatorId, "conference"))
 
         assertEquals(HttpStatus.OK, response.statusCode)
-        Mockito.verify(tempRoomService).transferToAnotherOperator("johndoe", operatorId, previousOperatorId, "conference")
+        runBlocking { Mockito.verify(tempRoomService).transferToAnotherOperator("johndoe", operatorId, previousOperatorId, "conference") }
     }
 
     @Test
@@ -85,6 +86,6 @@ class TempRoomControllerTest {
 
         controller.transferToAnotherOperator(TransferRequest("johndoe", operatorId, previousOperatorId))
 
-        Mockito.verify(tempRoomService).transferToAnotherOperator("johndoe", operatorId, previousOperatorId, null)
+        runBlocking { Mockito.verify(tempRoomService).transferToAnotherOperator("johndoe", operatorId, previousOperatorId, null) }
     }
 }
