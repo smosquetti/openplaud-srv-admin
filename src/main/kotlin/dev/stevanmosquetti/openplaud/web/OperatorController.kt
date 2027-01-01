@@ -1,5 +1,6 @@
 package dev.stevanmosquetti.openplaud.web
 
+import dev.stevanmosquetti.openplaud.dto.ChangeOperatorPasswordRequest
 import dev.stevanmosquetti.openplaud.dto.CreateOperatorRequest
 import dev.stevanmosquetti.openplaud.dto.GroupResponse
 import dev.stevanmosquetti.openplaud.dto.OperatorResponse
@@ -65,4 +66,13 @@ class OperatorController(
         runBlocking { operatorService.checkAccess() }
         return ResponseEntity.status(HttpStatus.OK).build()
     }
+
+    @PostMapping("/operator/changePassword")
+    fun changePassword(@Valid @RequestBody request: ChangeOperatorPasswordRequest): ResponseEntity<Unit> {
+        runBlocking {
+            operatorService.changePassword(request.user, request.currentPassword, request.newPassword)
+        }
+        return ResponseEntity.status(HttpStatus.NO_CONTENT).build()
+    }
+
 }
