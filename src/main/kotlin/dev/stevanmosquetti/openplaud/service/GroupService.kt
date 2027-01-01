@@ -94,6 +94,7 @@ class GroupService(
         val room = slugify(group.name)
         val user = slugify(operator.name)
         ejabberd.setRoomAffiliation(room, group.service, user, "admin")
+        ejabberd.setRoomSubscription(room, group.service, user, operator.name)
         try {
             withContext(Dispatchers.IO) {
                 operatorGroupRepository.save(OperatorGroup(key))

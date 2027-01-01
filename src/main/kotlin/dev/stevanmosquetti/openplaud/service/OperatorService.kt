@@ -140,6 +140,10 @@ class OperatorService(
         }
     }
 
+    suspend fun changePassword(user: String, currentPassword: String, newPassword: String) {
+        ejabberd.changePassword(user, currentPassword, newPassword)
+    }
+
     /**
      * Returns the operator or throws NotFoundException.
      */

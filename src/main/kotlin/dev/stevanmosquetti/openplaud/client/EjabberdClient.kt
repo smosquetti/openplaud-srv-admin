@@ -18,6 +18,7 @@ import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
 import tools.jackson.databind.ObjectMapper
 import kotlin.io.encoding.Base64
+import kotlin.text.split
 
 /**
  * Thin client over ejabberd's mod_http_api (POST /api/<command>, Basic auth, flat JSON
@@ -224,6 +225,26 @@ class EjabberdClient(
                 "Unauthorized"
             )
         }
+    }
+
+    suspend fun changePassword(user: String, currentPassword: String, newPassword: String) {
+        checkPassword(mapOf("user" to user, "password" to currentPassword))
+        val response = postForString(
+            "change_password",
+            mapOf(
+                "user" to user.split("@")[0],
+                "host" to host,
+                "newpass" to newPassword
+            )
+        ).replace("\"", "")
+        if (Integer.valueOf(response) == 1) {
+            throw EjabberdException(
+                "Failed to change the password",
+                HttpStatusCode.valueOf(400),
+                "Bad Request"
+            )
+        }
+
     }
 
     /**
