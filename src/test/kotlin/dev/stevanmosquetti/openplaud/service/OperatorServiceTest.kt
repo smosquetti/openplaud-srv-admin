@@ -174,6 +174,13 @@ class OperatorServiceTest {
     }
 
     @Test
+    fun changePasswordForwardsToEjabberd() {
+        runBlocking { service.changePassword("johndoe", "oldpass", "newpass") }
+
+        runBlocking { Mockito.verify(ejabberd).changePassword("johndoe", "oldpass", "newpass") }
+    }
+
+    @Test
     fun getListOfOperatorsMapsEntities() {
         val saved = Operator(name = "John Doe", email = "johndoe@email.com", username = "johndoe")
         Mockito.`when`(operatorRepository.findAll()).thenReturn(listOf(saved))

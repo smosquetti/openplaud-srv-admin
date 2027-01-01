@@ -26,8 +26,10 @@ class EjabberdClientTest {
 
     private val objectMapper = ObjectMapper()
     private val captured = AtomicReference<CapturedRequest?>(null)
+    private val capturedRequests = java.util.Collections.synchronizedList(mutableListOf<CapturedRequest>())
     private val nextStatus = java.util.concurrent.atomic.AtomicInteger(200)
     private val nextBody = AtomicReference("")
+    private val pathResponses = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, String>>()
     private var server: HttpServer? = null
     private lateinit var client: EjabberdClient
     private val authorization: String
@@ -41,18 +43,19 @@ class EjabberdClientTest {
 
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { exchange ->
+                val path = exchange.requestURI.path
                 val body = exchange.requestBody.reader(Charsets.UTF_8).readText()
-                captured.set(
-                    CapturedRequest(
-                        exchange.requestURI.path,
-                        exchange.requestHeaders.getFirst("Authorization"),
-                        body,
-                    ),
+                val request = CapturedRequest(
+                    path,
+                    exchange.requestHeaders.getFirst("Authorization"),
+                    body,
                 )
-                val payload = nextBody.get().toByteArray()
+                captured.set(request)
+                capturedRequests.add(request)
+                val (status, payload) = pathResponses[path] ?: Pair(nextStatus.get(), nextBody.get())
                 exchange.responseHeaders.add("Content-Type", "application/json")
-                exchange.sendResponseHeaders(nextStatus.get(), payload.size.toLong())
-                exchange.responseBody.use { it.write(payload) }
+                exchange.sendResponseHeaders(status, payload.toByteArray().size.toLong())
+                exchange.responseBody.use { it.write(payload.toByteArray()) }
             }
         }
         server!!.start()
@@ -73,6 +76,10 @@ class EjabberdClientTest {
 
     private fun lastRequest(): CapturedRequest = captured.get()
         ?: error("No request captured")
+
+    private fun respondTo(path: String, status: Int = 200, body: String = "") {
+        pathResponses[path] = status to body
+    }
 
     @Test
     fun registerPostsFlatJsonWithBasicAuth() {
@@ -280,6 +287,52 @@ class EjabberdClientTest {
 
         assertEquals(401, error.statusCode.value())
         assertEquals("Unauthorized", error.status)
+    }
+
+    @Test
+    fun changePasswordChecksCurrentPasswordThenPostsChangePassword() {
+        nextBody.set("0")
+
+        runBlocking { client.changePassword("johndoe", "oldpass", "newpass") }
+
+        assertEquals(2, capturedRequests.size)
+        val check = capturedRequests[0]
+        assertEquals("/api/check_password", check.path)
+        val checkJson = objectMapper.readTree(check.body)
+        assertEquals("johndoe", checkJson.get("user")?.asText())
+        assertEquals("localhost", checkJson.get("host")?.asText())
+        assertEquals("oldpass", checkJson.get("password")?.asText())
+
+        val change = capturedRequests[1]
+        assertEquals("/api/change_password", change.path)
+        val changeJson = objectMapper.readTree(change.body)
+        assertEquals("johndoe", changeJson.get("user")?.asText())
+        assertEquals("localhost", changeJson.get("host")?.asText())
+        assertEquals("newpass", changeJson.get("newpass")?.asText())
+    }
+
+    @Test
+    fun changePasswordThrows401WhenCurrentPasswordIsInvalid() {
+        nextBody.set("1")
+
+        val error = assertFailsWith<EjabberdException> { runBlocking { client.changePassword("johndoe", "wrong", "newpass") } }
+
+        assertEquals(401, error.statusCode.value())
+        assertEquals("Unauthorized", error.status)
+        assertEquals(1, capturedRequests.size)
+        assertEquals("/api/check_password", capturedRequests[0].path)
+    }
+
+    @Test
+    fun changePasswordThrows400WhenServerRejectsTheChange() {
+        nextBody.set("0")
+        respondTo("/api/change_password", 200, "1")
+
+        val error = assertFailsWith<EjabberdException> { runBlocking { client.changePassword("johndoe", "oldpass", "newpass") } }
+
+        assertEquals(400, error.statusCode.value())
+        assertEquals("Bad Request", error.status)
+        assertEquals(2, capturedRequests.size)
     }
 
     @Test

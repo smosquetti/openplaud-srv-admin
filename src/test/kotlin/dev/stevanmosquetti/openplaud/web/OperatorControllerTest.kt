@@ -1,5 +1,6 @@
 package dev.stevanmosquetti.openplaud.web
 
+import dev.stevanmosquetti.openplaud.dto.ChangeOperatorPasswordRequest
 import dev.stevanmosquetti.openplaud.dto.CreateOperatorRequest
 import dev.stevanmosquetti.openplaud.dto.GroupResponse
 import dev.stevanmosquetti.openplaud.dto.OperatorResponse
@@ -66,6 +67,14 @@ class OperatorControllerTest {
 
         assertEquals(HttpStatus.OK, result.statusCode)
         runBlocking { Mockito.verify(operatorService).checkAccess() }
+    }
+
+    @Test
+    fun changePasswordReturnsNoContent() {
+        val result = controller.changePassword(ChangeOperatorPasswordRequest("johndoe", "oldpass", "newpass"))
+
+        assertEquals(HttpStatus.NO_CONTENT, result.statusCode)
+        runBlocking { Mockito.verify(operatorService).changePassword("johndoe", "oldpass", "newpass") }
     }
 
     @Test

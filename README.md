@@ -104,6 +104,7 @@ All endpoints live under `/api/v1`.
 | `GET` | `/operators` | List all operators (see [Login checks](#login-checks)) |
 | `GET` | `/operators/{operatorId}/groups` | List the groups the operator belongs to |
 | `DELETE` | `/operators/{operatorId}` | Remove an operator (membership rows + XMPP user) |
+| `POST` | `/operator/changePassword` | Change an operator's XMPP password: verifies `currentPassword`, then applies `change_password` |
 
 `GET /operators` → 200 `[ { "id": "…", "name": "John Doe", "email": "…", "xmppUser": "johndoe" }, … ]`
 
@@ -125,6 +126,19 @@ it (once) in the 201 response:
 The XMPP user is the slug of `name`: lowercased, alphanumeric only,
 2–30 characters (a valid XMPP localpart). Names that do not produce a valid
 localpart are rejected.
+
+`POST /operator/changePassword` request:
+
+```json
+{ "user": "johndoe", "currentPassword": "oldpass", "newPassword": "newpass" }
+```
+
+→ 204 No Content on success. Unlike the other operator endpoints, no
+`Authorization` header is required — the current password in the body is the
+credential: it is verified against ejabberd with `check_password` (a wrong
+`user`/`currentPassword` returns `401 Unauthorized`), and the new password is
+then applied with `change_password` (`400 Bad Request` when the server rejects
+the change).
 
 ### Groups
 
@@ -173,7 +187,9 @@ successful `check_password`; a missing header, a wrong user, or a bad
 password returns `401 Unauthorized`. `GET /operators` and
 `GET /operators/{operatorId}/groups` are gated the same way, but any valid
 operator passes; `GET /groups/{groupId}/operators` requires the configured
-admin account.
+admin account. `POST /operator/changePassword` is not header-gated — it
+authenticates by verifying the operator's current password in the request body
+(see [Operators](#operators)).
 
 ### Errors
 
